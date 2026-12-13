@@ -3,7 +3,7 @@ project: polymarket-tui
 tier: 3
 owner: byron
 lifecycle: production
-reviewed: 2026-09-01
+reviewed: 2026-12-14
 ---
 
 # polymarket-tui runbook
@@ -43,9 +43,9 @@ recovery on, `prevent_destroy`); nothing depends on it.
 
 Nobody off-host. Monitor kind is `ci-only`: the signals are the daily `api-contract.yml` (the app's
 real reads against the live API, Telegram on failure), GitHub's own scheduled-workflow failure
-email, the `Report failure to Telegram` step in `daily-short.yml`, and the weekly fleet review. `blog-post.yml` has no failure notification of its own. Since 2026-10-03 the blog cron is removed and `daily-short.yml` disabled, so apart from the contract there is no
-cron to go quiet. If one is re-enabled: GitHub disables scheduled workflows after 60 days without
-repo activity, nothing here would notice, and the daily blog commits that used to keep the repo
+email, the `Report failure to Telegram` step in `daily-short.yml`, and the weekly fleet review. `blog-post.yml` has no failure notification of its own. The blog cron was removed 2026-10-03 and `daily-short.yml` has been disabled since 2026-08-14, so the contract is the only
+cron left in this repo. GitHub disables scheduled workflows after 60 days without
+repo activity, and that applies to `api-contract.yml` too: nothing here would notice, and the daily blog commits that used to keep the repo
 active are gone. Nothing checks that the site answers 200 or that the Homebrew
 formula tracks PyPI between reviews.
 
@@ -63,11 +63,12 @@ objectives table above is the health check; rollback is in `updates.md`.
 
 | What | Where it runs | When | Notes |
 | --- | --- | --- | --- |
+| API contract (`api-contract.yml`) | github-actions | `17 6 * * *` UTC, or dispatch | `uv run pytest -q -m live` against the real Polymarket APIs; Telegram on failure |
 | Blog post (`blog-post.yml`) | github-actions | manual dispatch only; the daily `23 6 * * *` UTC cron was stopped 2026-10-03 at Byron's request | To resume, restore the `schedule:` trigger (the block is in the workflow's header comment). Claude Code writes a post from live Gamma data or `docs/blog-todo.md`, opens a PR, merges it if the diff is post-only, then dispatches `pages.yml`. When the cron was on, actual start times drifted hours past it; that is GitHub, not a fault |
 | Landing page deploy (`pages.yml`) | github-actions | push to `main` touching `site/**`, or dispatch | GitHub Pages; most runs are the blog job's dispatch, because merges made with `GITHUB_TOKEN` do not trigger it |
 | Daily short (`daily-short.yml`) | github-actions | `41 21 * * *` UTC | Disabled manually 2026-08-14 when short production moved to the manual AI-clip pipeline (#202). Renders an mp4 of the real TUI with `SHORTS_MODE=anon` and sends it to Telegram; re-enable with `gh workflow enable daily-short.yml` |
 | Homebrew formula bump (`bump.yml`) | github-actions, repo `byronxlg/homebrew-tap` | `17 6 * * *` UTC | repoints the formula at the newest PyPI sdist; a release therefore reaches brew within about a day, or immediately with `gh workflow run bump.yml -R byronxlg/homebrew-tap` |
-| Publish (`publish.yml`) | github-actions | on GitHub release published | tests, builds, uploads to PyPI |
+| Publish (`publish.yml`) | github-actions | on GitHub release published, or dispatch | tests, builds, uploads to PyPI |
 | Remaining AWS Terraform (`newsletter.yml`) | github-actions | push to `main` under `infra/newsletter/**` (PRs plan only) | plan and apply in one run |
 
 ## Dashboards and logs
