@@ -1,6 +1,6 @@
 ---
 project: polymarket-tui
-reviewed: 2026-09-01
+reviewed: 2026-12-14
 deploy_path: tag
 rollback_minutes: 30
 ---
@@ -33,9 +33,9 @@ Not in the table:
   `brew install --HEAD`.
 - The blog cron merges its own PRs (authorized 2026-07-17). A post that ships something other
   than post files is left as an open PR; that is the review point.
-- The blog and shorts crons open and merge their PRs with `GITHUB_TOKEN`, and events made
+- The blog job opens and merges its PRs with `GITHUB_TOKEN`, and events made
   with that token do not trigger workflows, so `ci.yml` does not run on those PRs or on the
-  merge commit. Their diffs are site and docs files; a post PR touching `src/**` is left
+  merge commit (`daily-short.yml` has `contents: read` and opens no PRs). Their diffs are site and docs files; a post PR touching `src/**` is left
   open by design and gets a hand review.
 - GitHub Actions secrets change with `gh secret set`; nothing needs a redeploy to pick them up.
 
@@ -91,7 +91,7 @@ merge gates; `publish.yml` runs the test suite before it uploads, which is the o
 | `SHORTS_MODE=anon` | `daily-short.yml` env on the record step; `scripts/shorts/record.sh` | records signed out: no credentials file, no account screens, so CI can never place an order or show a balance | read the workflow; local runs default to authed DRY via `scripts/journey_env.sh` |
 | `POLYMARKET_HIDE_BALANCES=1` | `scripts/journey_env.sh`, `record_demo.sh`, shorts scripts | masks header cash and own-position numbers at the source for recordings | set by the scripts, not by CI |
 | `YOUTUBE_PRIVACY` (`private`) and the `YOUTUBE_*` secrets | `daily-short.yml` | upload step is skipped when `YOUTUBE_REFRESH_TOKEN` is unset; uploads stay private until the Google API audit passes | `gh secret list`; step `if:` on `HAS_YOUTUBE` |
-| `TELEGRAM_BOT_TOKEN` | Actions secret | short delivery and failure message to chat `8851680837` | `gh secret list` |
+| `TELEGRAM_BOT_TOKEN` | Actions secret | short delivery, and the failure messages of `daily-short.yml` and `api-contract.yml`, to chat `8851680837` | `gh secret list` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | Actions secret | blog job runs on plan usage, not API billing | `gh secret list`; a blog run that fails at auth |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Actions secrets | `newsletter.yml` Terraform credentials (`polymarket-tui-ci` user). `CLOUDFLARE_API_TOKEN` is also still set but unused since the newsletter shutdown; removing it is a credential change and needs Byron's go | `gh secret list` |
 | Workflow enabled or disabled | GitHub | whether a cron fires at all | `gh workflow list --all` (today: `daily-short.yml` is `disabled_manually`; `blog-post.yml` is active but has no `schedule:` trigger since 2026-10-03) |
