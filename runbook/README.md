@@ -42,7 +42,7 @@ recovery on, `prevent_destroy`); nothing depends on it.
 ## Actions
 
 What the app does for someone, and the check that goes red when it stops. Tier 3 carries no
-`health.md`, so the table lives here; the checks are named by their test, not an `R` id.
+`health-check.md`, so the table lives here; the checks are named by their test, not an `R` id.
 
 | Action | Check that needs no user | What it cannot prove |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ What the app does for someone, and the check that goes red when it stops. Tier 3
 | The order book shows | `test_live_order_book` in `api-contract.yml`, daily: `ClobPublicClient.order_book` for the same market parses with at least one level | the websocket feed that keeps it current |
 | Portfolio, profiles and trades fill | `test_live_contract` in `api-contract.yml`, daily: every Data API read for an active wallet answers and the parsed rows carry the fields used | the signed-in views (balances, open orders); nothing in CI holds a wallet key, by design |
 | Browse, search and comments load | none: found when someone uses it. Gamma has not retired a route the app uses; add a live read here when it announces one | |
-| An order is placed or cancelled | none in CI, on purpose: it would need a wallet key in Actions (`updates.md`, "Things that are risky to change"). The validation path is unit-tested | that the exchange accepts a real order |
+| An order is placed or cancelled | none in CI, on purpose: it would need a wallet key in Actions (`change.md`, "Things that are risky to change"). The validation path is unit-tested | that the exchange accepts a real order |
 
 ## Who is watching
 
@@ -64,13 +64,16 @@ formula tracks PyPI between reviews.
 
 ## Files
 
-| Question | File |
+| File | |
 | --- | --- |
-| How do changes reach users, how do I roll back? | [updates.md](updates.md) |
-| What may the blog agent do, and how is it stopped? | [loops.md](loops.md) |
+| [change.md](change.md) | How to make a change |
+| [deploy.md](deploy.md) | How to release it |
+| [escalation.md](escalation.md) | Who to tell |
 
-Tier 3 does not carry `health.md`, `recovery.md`, `dependencies.md` or `incidents/`. The
-objectives table above is the health check; rollback is in `updates.md`.
+Reference: [loops.md](loops.md) (what agents may do here).
+
+Tier 3 does not carry `health-check.md`, `diagnose.md`, `dependencies.md` or `incidents/`. The
+objectives table above is the health check; rollback is in `deploy.md`.
 
 ## Schedules
 
