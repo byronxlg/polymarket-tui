@@ -32,12 +32,25 @@ machine; there is no server in between.
 | --- | --- | --- | --- |
 | Latest GitHub release is on PyPI within 1 h of publishing | every release | per release | `curl -s https://pypi.org/pypi/polymarket-tui/json \| jq -r .info.version` equals `gh release view --json tagName` minus the `v` |
 | https://polymarket-tui.botsmith.dev/ returns 200 | 99% of checks | 30 days | `curl -s -o /dev/null -w '%{http_code}' https://polymarket-tui.botsmith.dev/` |
-| Every Polymarket read the app makes answers, with real values | daily | 7 days | `api-contract.yml` (`pytest -m live`), Telegram on failure; added after the Data API v1 retirement sat unnoticed from 2026-11-02 to 2026-11-05 |
+| The Polymarket reads behind the portfolio, profiles, trades, price charts and the order book answer, with real values | daily | 7 days | `api-contract.yml` (`pytest -m live`), Telegram on failure; added after the Data API v1 retirement sat unnoticed from 2026-11-02 to 2026-11-05, price history and the book added 2026-12-19 after the CLOB price-history removal sat unnoticed from 2026-12-11. Gamma reads (browse, search, comments) are not in it |
 | Each enabled scheduled workflow's last run is within 2x its cadence | every cron | 7 days (weekly review) | `gh run list --workflow <file> --limit 1` |
 
 Recovery targets: RTO 14 days (projects.yaml `sla.restore`), RPO n/a. The only state this project
 owns is the unused newsletter subscriber table (one row, Byron's own address, point-in-time
 recovery on, `prevent_destroy`); nothing depends on it.
+
+## Actions
+
+What the app does for someone, and the check that goes red when it stops. Tier 3 carries no
+`health.md`, so the table lives here; the checks are named by their test, not an `R` id.
+
+| Action | Check that needs no user | What it cannot prove |
+| --- | --- | --- |
+| A price chart draws | `test_live_price_history` in `api-contract.yml`, daily: `DataApiClient.prices_history` for the most traded open market answers 200 on all six intervals, with at least one point in order and priced 0 to 1 on 1W, 1M and ALL, and on a 7-day anchored window | that the chart renders in a terminal; that the short intervals have points (an hour without a trade is empty) |
+| The order book shows | `test_live_order_book` in `api-contract.yml`, daily: `ClobPublicClient.order_book` for the same market parses with at least one level | the websocket feed that keeps it current |
+| Portfolio, profiles and trades fill | `test_live_contract` in `api-contract.yml`, daily: every Data API read for an active wallet answers and the parsed rows carry the fields used | the signed-in views (balances, open orders); nothing in CI holds a wallet key, by design |
+| Browse, search and comments load | none: found when someone uses it. Gamma has not retired a route the app uses; add a live read here when it announces one | |
+| An order is placed or cancelled | none in CI, on purpose: it would need a wallet key in Actions (`updates.md`, "Things that are risky to change"). The validation path is unit-tested | that the exchange accepts a real order |
 
 ## Who is watching
 

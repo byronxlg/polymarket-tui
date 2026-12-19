@@ -15,7 +15,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import DataTable, Static, Tab, Tabs
 
-from polymarket_tui.api.clob import INTERVALS
+from polymarket_tui.api.data import INTERVALS
 from polymarket_tui.core import fmt
 from polymarket_tui.models.market import Event
 from polymarket_tui.ui.follow import CursorFollow
@@ -364,7 +364,7 @@ class EventPane(TierAware, Vertical):
         markets = self._chart_markets()
         panel = self.query_one(PriceChartPanel)
         results = await asyncio.gather(
-            *(self.app.clob.prices_history(m.token_id(0), self._interval) for m in markets),
+            *(self.app.data.prices_history(m.token_id(0), self._interval) for m in markets),
             return_exceptions=True,
         )
         if not alive(self):

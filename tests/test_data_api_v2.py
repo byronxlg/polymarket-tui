@@ -7,10 +7,13 @@ is marked `live`, stays out of the normal run, and runs daily in api-contract.ym
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 
-from polymarket_tui.api.data import BASE_URL, DataApiClient
+from polymarket_tui.api.clob import ClobPublicClient
+from polymarket_tui.api.data import BASE_URL, MAX_RANGE_SECONDS, DataApiClient
 from polymarket_tui.models.portfolio import ActivityItem, Position
 
 POSITION = {
@@ -132,6 +135,107 @@ async def test_a_retired_route_raises_rather_than_reading_as_empty() -> None:
         await client.positions("0xf")
 
 
+# -- price history (off real responses, 2026-12-19) ------------------------------
+
+CLOSE_TS = 1730906261  # 2024-11-06 15:17:41+00
+PAGE = {"limit": 10000, "offset": 0, "has_more": False, "next_cursor": None}
+
+
+def _history(rows=None, pages=None):
+    """A recording client: `rows` answers every request, `pages` answers in turn."""
+    seen: list[dict[str, str]] = []
+    queue = list(pages or [])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v2/prices-history"
+        seen.append(dict(request.url.params))
+        body = queue.pop(0) if queue else {"data": list(rows or []), "pagination": PAGE}
+        return httpx.Response(200, json=body)
+
+    return _client(handler), seen
+
+
+@pytest.mark.asyncio
+async def test_history_reads_the_envelope_into_price_points() -> None:
+    rows = [
+        {"timestamp": 1797616800, "price": 0.0005, "resolution_seconds": 3600},
+        {"timestamp": 1797620530, "price": 0.001, "resolution_seconds": 0},
+    ]
+    client, _ = _history(rows)
+    out = await client.prices_history("tok", "1D")
+    assert [(p.t, p.p) for p in out] == [(1797616800, 0.0005), (1797620530, 0.001)]
+
+
+@pytest.mark.asyncio
+async def test_history_without_anchor_sends_the_preset_and_a_bucket_width() -> None:
+    expected = {
+        "1H": ("1h", "60"),
+        "6H": ("6h", "300"),
+        "1D": ("1d", "1800"),
+        "1W": ("1w", "10800"),
+        "1M": ("1m", "43200"),
+        "ALL": ("max", "43200"),
+    }
+    for key, (interval, bucket) in expected.items():
+        client, seen = _history()
+        await client.prices_history("tok", key)
+        assert seen == [{"token_id": "tok", "interval": interval, "bucket_seconds": bucket}]
+
+
+@pytest.mark.asyncio
+async def test_history_all_ignores_anchor() -> None:
+    # interval=max spans the lifetime regardless of market state - no ranges.
+    client, seen = _history()
+    await client.prices_history("tok", "ALL", end_ts=CLOSE_TS)
+    assert seen == [{"token_id": "tok", "interval": "max", "bucket_seconds": "43200"}]
+
+
+@pytest.mark.asyncio
+async def test_history_anchored_day_is_one_range_with_no_bucket_width() -> None:
+    # A sent width over an expired grain answers an empty page; the server
+    # picks one that reaches an old window when none is sent.
+    client, seen = _history()
+    await client.prices_history("tok", "1D", end_ts=CLOSE_TS)
+    assert seen == [{"token_id": "tok", "start": str(CLOSE_TS - 86_400), "end": str(CLOSE_TS)}]
+
+
+@pytest.mark.asyncio
+async def test_history_anchored_month_stitches_15d_chunks() -> None:
+    client, seen = _history([{"timestamp": 1, "price": 0.5, "resolution_seconds": 0}])
+    points = await client.prices_history("tok", "1M", end_ts=CLOSE_TS)
+    assert len(seen) == 2
+    for call in seen:
+        assert int(call["end"]) - int(call["start"]) <= MAX_RANGE_SECONDS
+    # chunks are contiguous and cover exactly the 30d window
+    assert int(seen[0]["start"]) == CLOSE_TS - 2_592_000
+    assert seen[0]["end"] == seen[1]["start"]
+    assert int(seen[1]["end"]) == CLOSE_TS
+    # the same sample returned in both chunks is deduped
+    assert len(points) == 1
+
+
+@pytest.mark.asyncio
+async def test_history_follows_the_cursor_and_resends_the_query() -> None:
+    # A cursor alone is a 400 (token_id and the window are still required).
+    first = {
+        "data": [{"timestamp": 100, "price": 0.4, "resolution_seconds": 60}],
+        "pagination": {"limit": 1, "offset": 0, "has_more": True, "next_cursor": "abc"},
+    }
+    last = {"data": [{"timestamp": 160, "price": 0.5, "resolution_seconds": 0}], "pagination": PAGE}
+    client, seen = _history(pages=[first, last])
+    out = await client.prices_history("tok", "1H")
+    assert [p.t for p in out] == [100, 160]
+    assert "cursor" not in seen[0]
+    assert seen[1] == {"token_id": "tok", "interval": "1h", "bucket_seconds": "60", "cursor": "abc"}
+
+
+@pytest.mark.asyncio
+async def test_history_on_a_retired_route_raises_rather_than_reading_as_empty() -> None:
+    client = _client(lambda _: httpx.Response(410, json={"error": "gone"}))
+    with pytest.raises(httpx.HTTPStatusError):
+        await client.prices_history("tok", "1D")
+
+
 @pytest.mark.live
 @pytest.mark.asyncio
 async def test_live_contract() -> None:
@@ -162,3 +266,60 @@ async def test_live_contract() -> None:
 
         pnl = await client.user_pnl(wallet)
         assert pnl and all(p.t for p in pnl)
+
+
+async def _busiest_open_token() -> str:
+    async with httpx.AsyncClient(timeout=30) as web:
+        markets = (
+            (
+                await web.get(
+                    "https://gamma-api.polymarket.com/markets",
+                    params={
+                        "limit": 1,
+                        "active": "true",
+                        "closed": "false",
+                        "order": "volume24hr",
+                        "ascending": "false",
+                    },
+                )
+            )
+            .raise_for_status()
+            .json()
+        )
+    return json.loads(markets[0]["clobTokenIds"])[0]
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_live_order_book() -> None:
+    """The CLOB read behind the order book, for the same market."""
+    clob = ClobPublicClient()
+    try:
+        book = await clob.order_book(await _busiest_open_token())
+    finally:
+        await clob.aclose()
+    assert book.bids or book.asks
+
+
+@pytest.mark.live
+@pytest.mark.asyncio
+async def test_live_price_history() -> None:
+    """The call behind every price chart, for the most traded open market: the
+    route answers and the series has real prices. The CLOB route went 410 on
+    2026-12-11 and the charts were empty for eight days before anyone looked.
+    1W, 1M and ALL must each carry a point: they read the permanent grains, and
+    a market picked by volume has traded this week. The short windows are only
+    asked to answer, since an hour without a trade is an honest empty page."""
+    token = await _busiest_open_token()
+    async with httpx.AsyncClient(base_url=BASE_URL, timeout=30) as http:
+        client = DataApiClient(http)
+        for key in ("1W", "1M", "ALL"):
+            points = await client.prices_history(token, key)
+            assert points, f"{key}: no points for an active market"
+            assert all(p.t > 0 and 0 <= p.p <= 1 for p in points), key
+            assert [p.t for p in points] == sorted(p.t for p in points), key
+        for key in ("1H", "6H", "1D"):
+            await client.prices_history(token, key)
+        # The anchored path a closed market takes, over a window that has data.
+        anchored = await client.prices_history(token, "1W", end_ts=points[-1].t + 1)
+        assert anchored, "anchored 1W: no points"
