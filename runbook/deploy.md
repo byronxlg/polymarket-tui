@@ -5,7 +5,7 @@ deploy_path: tag
 rollback_minutes: 30
 ---
 
-# Updates
+# How to release it
 
 Three things ship, by three paths, all through GitHub Actions and none from a laptop. The
 package ships on a GitHub release: the version is whatever `pyproject.toml` says at the tagged
@@ -96,21 +96,3 @@ merge gates; `publish.yml` runs the test suite before it uploads, which is the o
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Actions secrets | `newsletter.yml` Terraform credentials (`polymarket-tui-ci` user). `CLOUDFLARE_API_TOKEN` is also still set but unused since the newsletter shutdown; removing it is a credential change and needs Byron's go | `gh secret list` |
 | Workflow enabled or disabled | GitHub | whether a cron fires at all | `gh workflow list --all` (today: `daily-short.yml` is `disabled_manually`; `blog-post.yml` is active but has no `schedule:` trigger since 2026-10-03) |
 | `POLYMARKET_EXECUTION_LIVE`, `L` toggle | the user's own machine (`~/.config/polymarket-tui/credentials.toml`) | real orders. Not a CI concern; documented in `docs/trading.md` | n/a here |
-
-## Things that are risky to change
-
-- Anything that would put Polymarket credentials into CI. There are none, by design: no
-  `POLYMARKET_*` secret exists in this repo, recordings run `SHORTS_MODE=anon`, and every
-  workflow other than `publish.yml` and `newsletter.yml` has `contents: read` or only what it
-  needs. Adding a funder or private key to Actions would turn a content pipeline into a trading
-  account. Do not.
-- The release version. `publish.yml` ships whatever `pyproject.toml` says; forgetting the bump
-  makes the run fail at upload (PyPI rejects the duplicate) and a tag that does not match the
-  version confuses the tap. Bump, commit, tag, release, in that order (`docs/releasing.md`).
-- `newsletter.yml` and `infra/newsletter/backend.tf`. The state bucket has `prevent_destroy`;
-  keep it. Applying locally breaks the audit trail the pipeline exists for.
-- The Pages CNAME. It is owned by x402-services' Terraform. Anything under
-  `polymarket-tui.botsmith.dev` inherits github.io's CAA records and ACM cannot issue a
-  certificate, so any future API host must be a first-level name under the apex.
-- The blog job's self-merge condition. It is what keeps an automated PR from shipping code;
-  widening the allowed diff removes the only review on an unattended write to `main`.

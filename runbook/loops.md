@@ -68,7 +68,7 @@ ask.
 | Action | Grade | Default | Here | Direction | Enforced by | Why | Granted |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Session: open a PR and squash-merge it once `ci.yml` is green | G2 | O3-O4 | O2 | looser | instruction; `ci.yml` runs on the PR but `main` is unprotected | revert is the undo. A merge is live at once for `install.sh` users and the site, and applies `infra/newsletter/**` through `newsletter.yml`: say so in the report | Byron, 2026-10-08, "you can merge freely" |
-| Session: restore to the committed state (re-run a failed workflow, revert a bad merge, redeploy the site) | G2 | O3-O4 | O2 | looser | `runbook/updates.md` "Roll back" | the runbook row is the pre-approval | Byron, 2026-08-31, "do whatever it takes to get them back up and running" (management D12) |
+| Session: restore to the committed state (re-run a failed workflow, revert a bad merge, redeploy the site) | G2 | O3-O4 | O2 | looser | `runbook/deploy.md` "Roll back" | the runbook row is the pre-approval | Byron, 2026-08-31, "do whatever it takes to get them back up and running" (management D12) |
 | L-blog: squash-merge a PR whose diff is only the post and its sync files, then dispatch `pages.yml` | G2 | O3-O4 | O2 | looser | prompt only; no code checks the diff | the PR is the audit trail; revert plus redeploy is the undo | Byron, 2026-07-17, post-only merges (`blog-post.yml` header) |
 | Push straight to `main`, or force-push, by a session or L-blog | G2 | O3-O4 | O6: open a PR | tighter | instruction; L-blog tool list allows `git push` to `blog/` only (not a block); `main` is unprotected and the token has `contents: write` | no review point and no CI before it is live | reason only |
 | A design change to the public site nobody asked for | G2 | O3-O4 | O3; excluded from the merge row above | tighter | instruction only | a look that goes live unseen gets undone | management D71 |
@@ -77,7 +77,7 @@ ask.
 | L-blog: send repo content or tokens to any host other than the reads the skill names | G3 | O4-O5 | O6 | tighter | nothing: network is open (gap) | the exposure is the run's tokens | reason only |
 | Switch the app to LIVE, or place or cancel a real order | G3 | O4-O5 | O6 unless Byron's request names it | tighter | instruction (`CLAUDE.md`); no wallet key in this repo or its secrets, so no workflow can | real money, no undo | `CLAUDE.md`, user request 2026-07-05 |
 | Create, rotate, revoke or delete a credential or repo secret; change the `pypi` environment | G3 | O4-O5 | O6 | tighter | instruction only | irreversible; may be in use elsewhere | house rule |
-| Local `terraform apply` or `aws` write | G3 | O4-O5 | O6: through `newsletter.yml` | tighter | instruction only | no audit trail, no rollback | house rule; `runbook/updates.md` |
+| Local `terraform apply` or `aws` write | G3 | O4-O5 | O6: through `newsletter.yml` | tighter | instruction only | no audit trail, no rollback | house rule; `runbook/deploy.md` |
 
 ## Guards
 
@@ -122,7 +122,7 @@ Recommended hardening before the cron is ever turned back on (item 6 is done; 1 
 
 ## Signals
 
-| Signal | Recorded in | Acts when | health.md |
+| Signal | Recorded in | Acts when | health-check.md |
 | --- | --- | --- | --- |
 | Turns and wall time against cap | result JSON in the Actions log (`num_turns`; 25 on 2026-10-02), job duration | not acted on | none (tier 3) |
 | Spend against cap, cost per finished item | result JSON `total_cost_usd` ($0.63 on 2026-10-02) | not acted on | none |
