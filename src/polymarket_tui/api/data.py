@@ -22,6 +22,38 @@ BASE_URL = "https://data-api.polymarket.com/v2"
 CLOSED_LIMIT = 150
 
 
+# Chart interval -> (interval preset, bucket width in seconds). Widths are the
+# grains the API keeps materialized (60, 300, 1800, 10800, 43200); the two long
+# ones are the permanent series. A sent width is served exactly as asked, and
+# each preset floors it (300 for 1w, 600 for 1m and max).
+INTERVALS: dict[str, tuple[str, int]] = {
+    "1H": ("1h", 60),
+    "6H": ("6h", 300),
+    "1D": ("1d", 1_800),
+    "1W": ("1w", 10_800),
+    "1M": ("1m", 43_200),
+    "ALL": ("max", 43_200),
+}
+
+# Window each relative interval spans, for re-anchoring on closed markets.
+# ALL is absent on purpose: interval=max works regardless of market state.
+WINDOW_SECONDS: dict[str, int] = {
+    "1H": 3_600,
+    "6H": 21_600,
+    "1D": 86_400,
+    "1W": 604_800,
+    "1M": 2_592_000,
+}
+
+# An explicit start/end window wider than 15 days is a 400 (verified
+# 2026-12-19) - longer windows must be stitched.
+MAX_RANGE_SECONDS = 15 * 86_400
+
+# A page holds up to 10,000 points and no chart window comes near one page;
+# the cap only stops a cursor that never ends.
+MAX_HISTORY_PAGES = 20
+
+
 @dataclass(frozen=True)
 class ProfileStats:
     """The numbers the web profile header shows. Any field may be None: each
@@ -51,6 +83,61 @@ class DataApiClient:
         resp = await self._http.get(path, params=params)
         resp.raise_for_status()
         return resp.json().get("data")
+
+    async def _history_pages(self, params: dict[str, Any]) -> list[PricePoint]:
+        """One price-history window, every page. The cursor is only valid
+        alongside the query it was minted for, so each page re-sends it."""
+        points: list[PricePoint] = []
+        cursor: str | None = None
+        for _ in range(MAX_HISTORY_PAGES):
+            query = params if cursor is None else {**params, "cursor": cursor}
+            resp = await self._http.get("/prices-history", params=query)
+            resp.raise_for_status()
+            body = resp.json()
+            points += [
+                PricePoint(t=row["timestamp"], p=row["price"]) for row in body.get("data") or []
+            ]
+            cursor = (body.get("pagination") or {}).get("next_cursor")
+            if not cursor:
+                break
+        return points
+
+    async def prices_history(
+        self, token_id: str, interval_key: str = "1D", end_ts: int | None = None
+    ) -> list[PricePoint]:
+        """Price series for one token, oldest first.
+
+        `end_ts` re-anchors the relative windows (1H..1M) to that moment
+        instead of now - closed markets get their window anchored to the
+        close, since interval presets are now-relative and come back empty
+        once trading stops. ALL ignores it (interval=max spans the full
+        lifetime regardless of market state).
+
+        Anchored windows send no bucket width: the fine grains expire (1-minute
+        data after about a week), a sent width over an expired grain is an
+        empty page, and without one the server picks a grain that still
+        reaches the window.
+        """
+        interval, bucket = INTERVALS.get(interval_key, INTERVALS["1D"])
+        window = WINDOW_SECONDS.get(interval_key)
+        if end_ts is None or window is None:
+            return await self._history_pages(
+                {"token_id": token_id, "interval": interval, "bucket_seconds": bucket}
+            )
+        points: list[PricePoint] = []
+        seen: set[int] = set()
+        start = end_ts - window
+        while start < end_ts:
+            chunk_end = min(start + MAX_RANGE_SECONDS, end_ts)
+            chunk = await self._history_pages(
+                {"token_id": token_id, "start": start, "end": chunk_end}
+            )
+            for point in chunk:
+                if point.t not in seen:  # a terminal point may repeat a sample
+                    seen.add(point.t)
+                    points.append(point)
+            start = chunk_end
+        return points
 
     async def positions(self, user: str, limit: int = 200) -> list[Position]:
         """Open positions. OPEN is v2's superset: it includes unredeemed winners,

@@ -41,7 +41,7 @@ src/polymarket_tui/
     portfolio.py         # Position, ClosedPosition, ActivityItem, Profile, OpenOrder
   api/
     gamma.py             # async httpx: events, markets, tags, search, comments
-    clob.py              # async httpx: public book + price history
+    clob.py              # async httpx: public book
     clob_auth.py         # py-clob-client-v2 behind asyncio.to_thread (auth'd)
     data.py              # async httpx: positions, trades, activity, user-pnl
   services/
@@ -99,7 +99,7 @@ Everything runs on Textual's single asyncio event loop.
 MarketScreen.on_mount
   -> fill outcome table from Market metadata (Gamma fields)
   -> app.clob.order_book(token)        # snapshot now, re-poll every 3s
-  -> app.clob.prices_history(token)    # chart series for the active timeframe
+  -> app.data.prices_history(token)    # chart series for the active timeframe
   -> app.data.market_trades(condition) # trades rail, re-poll every 5s
   -> app.portfolio.positions()         # "YOUR POSITION" line (cached, 30s TTL)
 ```

@@ -118,28 +118,47 @@ client.get_midpoint(token_id)                    # verify at impl
 client.get_spread(token_id)                      # verify at impl
 ```
 
-### GET /prices-history  (direct REST, no auth)
+### Price history: Data API `GET /v2/prices-history`  (no auth)
 
-Verified: `?market=<token_id>&interval=1h|6h|1d|1w|1m|max&fidelity=<minutes>` returns
-`{"history": [{"t": 1782982807, "p": 0.0995}, ...]}`. Chart data source.
-Interval-to-fidelity mapping used by the web UI: 1h->1, 6h->10, 1d->60, 1w->360, 1m->1440
-(verify at impl).
+`GET /prices-history` and `POST /batch-prices-history` on the CLOB answer
+`410 Gone` since 2026-12-11. The chart reads
+`https://data-api.polymarket.com/v2/prices-history`
+(`DataApiClient.prices_history`). Verified 2026-12-19:
 
-Quirks (all verified 2026-07-07 against the closed Trump-2024 market; every failure
-mode below returns `{"history": []}` with HTTP 200, never an error):
+```
+?token_id=<token_id>&interval=1h|6h|1d|1w|1m|max&bucket_seconds=<seconds>
+?token_id=<token_id>&start=<epoch s, inclusive>&end=<epoch s, exclusive>
+-> {"data": [{"timestamp": 1797616800, "price": 0.0005, "resolution_seconds": 3600}, ...],
+    "pagination": {"limit": 10000, "has_more": false, "next_cursor": null}}
+```
 
-- `interval` windows are anchored to **now**. On a closed market every relative
-  interval returns empty - except `max`, which spans the market's lifetime and
-  works regardless of state (needs an explicit `fidelity`; bare `interval=max`
-  returns empty).
-- Explicit ranges (`startTs`/`endTs`, epoch seconds, + `fidelity`) also work on
-  closed markets, but a single request caps at **15 days** of span - 16 days
-  returns empty. Longer windows must be stitched from consecutive requests
-  (`ClobPublicClient.prices_history(end_ts=...)` does this).
-- `fidelity` only accepts the known values (1, 10, 60, 360, 720, 1440);
-  in-between values like 500 return empty. Fine fidelities on long ranges also
-  return empty (interval=max + fidelity=60 fails, +720/1440 works) - there is a
-  server-side ceiling somewhere below ~900 returned points.
+What the app sends per chart tab (preset, `bucket_seconds`): 1H `1h` 60, 6H `6h`
+300, 1D `1d` 1800, 1W `1w` 10800, 1M `1m` 43200, ALL `max` 43200.
+
+Quirks:
+
+- Exactly one window form per request: `interval`, or `start` (with optional
+  `end`), or `as_of`. The old names (`market`, `startTs`, `endTs`) are a 400;
+  `start=0` is a 400.
+- Points come oldest first and are not evenly spaced. The last one is the
+  latest real tick in the window, with `resolution_seconds: 0` (on a resolved
+  market it is the settlement payout).
+- `interval` presets are anchored to **now**: on a closed market every one but
+  `max` comes back empty (200, `data: []`). `max` spans the market's lifetime.
+- A `start`/`end` window may span at most **15 days**; one second more is a
+  400. Longer windows are stitched from consecutive requests
+  (`prices_history(end_ts=...)` does this for closed markets).
+- A sent `bucket_seconds` is served exactly as asked, and the fine grains
+  expire (60 s after about a week, 300 s after 60 days, 1800 s after 90; 10800
+  and 43200 are permanent). Over an expired grain the answer is an empty page,
+  not an error, and so is a width that is not one of those grains over an old
+  window (3600 and 86400 came back empty on a May 2026 window). Anchored
+  requests therefore send no width and let the server pick one that reaches.
+- Each preset floors the width: 300 for `1w`, 600 for `1m` and `max` (below
+  that is a 400).
+- `limit` defaults to its cap, 10,000 points. To page, re-send the whole query
+  plus `cursor=<next_cursor>`; a cursor on its own is a 400.
+- An unknown `token_id` is a 200 with `data: []`.
 
 ### Market resolution lifecycle (Gamma fields)
 

@@ -25,7 +25,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.message import Message
 from textual.widgets import Static, Tab, Tabs
 
-from polymarket_tui.api.clob import INTERVALS
+from polymarket_tui.api.data import INTERVALS
 from polymarket_tui.api.ws import MarketChannel
 from polymarket_tui.core import fmt
 from polymarket_tui.models.market import Event, Market, OrderBook
@@ -793,7 +793,7 @@ class MarketPane(TierAware, Vertical):
             if anchor is not None:
                 end_ts = int(anchor.timestamp())
         try:
-            self._history = await self.app.clob.prices_history(
+            self._history = await self.app.data.prices_history(
                 token, self._interval, end_ts=end_ts
             )
         except Exception as exc:
