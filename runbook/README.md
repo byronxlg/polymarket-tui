@@ -58,8 +58,7 @@ formula tracks PyPI between reviews.
 | [health-check.md](health-check.md) | How to tell it's working |
 | [diagnose.md](diagnose.md) | How to find what's wrong |
 | [escalation.md](escalation.md) | Who to tell |
-
-Reference: [loops.md](loops.md) (what agents may do here).
+| [loops.md](loops.md) | How far an agent may go here |
 
 Tier 3 does not carry `dependencies.md` or `incidents/`. The objectives table above gives the
 targets; the commands that read them are in `health-check.md`, and rollback is in `deploy.md`.
