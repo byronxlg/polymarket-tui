@@ -3,6 +3,13 @@
 All notable changes to polymarket-tui are documented here. This project follows
 [semantic versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-19
+
+### Fixed
+- Price charts draw again. Polymarket removed the CLOB price-history routes on
+  2026-12-11 (410), which left every chart empty in 0.1.2. The series now comes
+  from Data API v2.
+
 ## [0.1.2] - 2026-11-06
 
 ### Fixed
