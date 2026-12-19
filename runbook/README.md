@@ -3,7 +3,7 @@ project: polymarket-tui
 tier: 3
 owner: byron
 lifecycle: production
-reviewed: 2026-12-14
+reviewed: 2026-12-19
 ---
 
 # polymarket-tui runbook
@@ -39,19 +39,6 @@ Recovery targets: RTO 14 days (projects.yaml `sla.restore`), RPO n/a. The only s
 owns is the unused newsletter subscriber table (one row, Byron's own address, point-in-time
 recovery on, `prevent_destroy`); nothing depends on it.
 
-## Actions
-
-What the app does for someone, and the check that goes red when it stops. Tier 3 carries no
-`health-check.md`, so the table lives here; the checks are named by their test, not an `R` id.
-
-| Action | Check that needs no user | What it cannot prove |
-| --- | --- | --- |
-| A price chart draws | `test_live_price_history` in `api-contract.yml`, daily: `DataApiClient.prices_history` for the most traded open market answers 200 on all six intervals, with at least one point in order and priced 0 to 1 on 1W, 1M and ALL, and on a 7-day anchored window | that the chart renders in a terminal; that the short intervals have points (an hour without a trade is empty) |
-| The order book shows | `test_live_order_book` in `api-contract.yml`, daily: `ClobPublicClient.order_book` for the same market parses with at least one level | the websocket feed that keeps it current |
-| Portfolio, profiles and trades fill | `test_live_contract` in `api-contract.yml`, daily: every Data API read for an active wallet answers and the parsed rows carry the fields used | the signed-in views (balances, open orders); nothing in CI holds a wallet key, by design |
-| Browse, search and comments load | none: found when someone uses it. Gamma has not retired a route the app uses; add a live read here when it announces one | |
-| An order is placed or cancelled | none in CI, on purpose: it would need a wallet key in Actions (`change.md`, "Things that are risky to change"). The validation path is unit-tested | that the exchange accepts a real order |
-
 ## Who is watching
 
 Nobody off-host. Monitor kind is `ci-only`: the signals are the daily `api-contract.yml` (the app's
@@ -68,12 +55,14 @@ formula tracks PyPI between reviews.
 | --- | --- |
 | [change.md](change.md) | How to make a change |
 | [deploy.md](deploy.md) | How to release it |
+| [health-check.md](health-check.md) | How to tell it's working |
+| [diagnose.md](diagnose.md) | How to find what's wrong |
 | [escalation.md](escalation.md) | Who to tell |
 
 Reference: [loops.md](loops.md) (what agents may do here).
 
-Tier 3 does not carry `health-check.md`, `diagnose.md`, `dependencies.md` or `incidents/`. The
-objectives table above is the health check; rollback is in `deploy.md`.
+Tier 3 does not carry `dependencies.md` or `incidents/`. The objectives table above gives the
+targets; the commands that read them are in `health-check.md`, and rollback is in `deploy.md`.
 
 ## Schedules
 
