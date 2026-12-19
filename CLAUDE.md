@@ -6,7 +6,7 @@ books, charts, portfolio, and order placement against the real exchange.
 @.claude/rules/design-principles.md
 
 Operations (what "live" means, release pipeline, schedules, rollback): `runbook/`
-(`runbook/README.md` front door, `runbook/change.md` how to make a change, `runbook/deploy.md` how change ships). Fleet standard tier 3.
+(`runbook/README.md` front door, `runbook/change.md` how to make a change, `runbook/deploy.md` how change ships, `runbook/health-check.md` how to tell it's working, `runbook/diagnose.md` how to find what's wrong). Fleet standard tier 3.
 
 ## Commands
 

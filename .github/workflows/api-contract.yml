@@ -2,7 +2,7 @@ name: API contract
 
 # Every Polymarket read the app makes, against the real API, daily. The Data API
 # v1 retirement (410) went unnoticed: panes swallow fetch errors and mocked tests
-# keep passing. A failing run here is the alarm; see runbook/README.md.
+# keep passing. A failing run here is the alarm; see runbook/diagnose.md.
 on:
   schedule:
     - cron: "17 6 * * *"
